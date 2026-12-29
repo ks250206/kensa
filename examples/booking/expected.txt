@@ -1,0 +1,4 @@
+葵 2名
+/name 氏名を入力してください。 Enter your name.
+/count 人数は1人以上にしてください。 Enter at least 1 guest.
+/end 終了は開始より後にしてください。 End must be after start.

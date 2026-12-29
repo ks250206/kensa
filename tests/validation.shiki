@@ -1,0 +1,139 @@
+import std.serde
+import kensa
+
+struct Booking {
+  name: String,
+  count: Int,
+  start: Int,
+  end: Int,
+  notify: Bool,
+}
+
+fn booking() -> kensa.Schema {
+  kensa.Schema.Record([
+    kensa.field("name", kensa.Schema.Text([kensa.TextRule.MinLength(1), kensa.TextRule.MaxLength(8)])),
+    kensa.field("count", kensa.Schema.Integer([kensa.IntRule.Minimum(1), kensa.IntRule.Maximum(10)])),
+    kensa.field("start", kensa.Schema.Integer([])),
+    kensa.field("end", kensa.Schema.Integer([])),
+    kensa.field("notify", kensa.Schema.Flag).with_default(serde.Bool(false)),
+  ], [kensa.Relation.After("end", "start")])
+}
+
+fn errors[T](result: Result[T, Array[kensa.Issue]]) -> Array[kensa.Issue] {
+  match result {
+    Err(issues) => issues,
+    Ok(_) => {
+      assert false
+      []
+    },
+  }
+}
+
+@test fn three_independent_errors_in_schema_order() {
+  let a = errors(kensa.from_json[Booking](booking(), "{\"end\":9,\"count\":-1,\"name\":\"\",\"start\":10}"))
+  let b = errors(kensa.from_form[Booking](booking(), [("start", "10"), ("end", "9"), ("name", ""), ("count", "-1")]))
+  for issues in [a, b] {
+    assert issues.len() == 3
+    assert issues[0].path == "/name" && issues[0].code == "min_length"
+    assert issues[1].path == "/count" && issues[1].code == "minimum"
+    assert issues[1].args == ["1"]
+    assert issues[2].path == "/end" && issues[2].code == "after"
+    assert issues[2].args == ["/start"]
+  }
+}
+
+@test fn json_and_form_decode_to_same_booking() {
+  let a = kensa.from_json[Booking](booking(), "{\"name\":\"鈴木\",\"count\":10,\"start\":9,\"end\":10}").unwrap()
+  let b = kensa.from_form[Booking](booking(), [("name", "鈴木"), ("count", "10"), ("start", "9"), ("end", "10"), ("notify", "off")]).unwrap()
+  assert Json.encode(a).unwrap() == Json.encode(b).unwrap()
+  assert a.count == 10 && !a.notify && a.name == "鈴木"
+}
+
+struct Options {
+  alias: Option[Option[String]],
+  active: Bool,
+}
+
+@test fn optional_nullable_and_default_are_independent() {
+  let spec = kensa.Schema.Record([
+    kensa.field("alias", kensa.Schema.Text([])).optional().allow_null(),
+    kensa.field("active", kensa.Schema.Flag).with_default(serde.Bool(true)),
+  ], [])
+  let missing = kensa.from_json[Options](spec, "{}").unwrap()
+  assert missing.alias.is_none() && missing.active
+  let explicit = kensa.from_json[Options](spec, "{\"alias\":null,\"active\":false}").unwrap()
+  assert explicit.alias.is_some() && explicit.alias.unwrap().is_none() && !explicit.active
+  assert errors(kensa.from_json[Options](spec, "{\"active\":null}"))[0].code == "null"
+  let bad_default = kensa.Schema.Record([kensa.field("n", kensa.Schema.Integer([kensa.IntRule.Minimum(1)])).with_default(serde.Int(0))], [])
+  assert errors(kensa.validate(bad_default, serde.Object([])))[0].code == "minimum"
+}
+
+@test fn nested_array_reports_all_positions_and_escaped_keys() {
+  let spec = kensa.Schema.Items(kensa.Schema.Record([
+    kensa.field("a/b~", kensa.Schema.Text([kensa.TextRule.MaxLength(2), kensa.TextRule.OneOf(["東京", "大阪"])])),
+  ], []))
+  let issues = errors(kensa.validate(spec, serde.parse_json("[{\"a/b~\":\"東京\"},{\"a/b~\":\"北海道\"},{}]").unwrap()))
+  assert issues.len() == 3
+  assert issues[0].path == "/1/a~1b~0" && issues[0].code == "max_length"
+  assert issues[1].code == "one_of" && issues[1].args == ["東京", "大阪"]
+  assert issues[2].path == "/2/a~1b~0" && issues[2].code == "required"
+}
+
+@test fn strict_json_and_no_cascading_relation_errors() {
+  let issues = errors(kensa.from_json[Booking](booking(), "{\"name\":\"A\",\"count\":11,\"start\":\"9\",\"end\":8,\"notify\":1,\"z\":1,\"a\":1}"))
+  assert issues.len() == 5
+  assert issues[0].code == "maximum"
+  assert issues[1].path == "/start" && issues[1].args == ["integer"]
+  assert issues[2].args == ["boolean"]
+  assert issues[3].code == "unknown" && issues[3].path == "/a"
+  assert issues[4].path == "/z"
+  assert errors(kensa.from_json[Booking](booking(), "{"))[0].code == "json"
+  assert errors(kensa.from_json[Bool](kensa.Schema.Integer([]), "1"))[0].code == "decode"
+}
+
+struct Group { ids: Array[Int], lead: Booking }
+
+@test fn repeated_fields_and_nested_json_in_form() {
+  let spec = kensa.Schema.Record([
+    kensa.field("ids", kensa.Schema.Items(kensa.Schema.Integer([]))),
+    kensa.field("lead", booking()),
+  ], [])
+  let lead = "{\"name\":\"Ada\",\"count\":1,\"start\":9,\"end\":10}"
+  let g = kensa.from_form[Group](spec, [("ids", "7"), ("lead", lead), ("ids", "2")]).unwrap()
+  assert g.ids == [7, 2] && !g.lead.notify
+  let issues = errors(kensa.from_form[Group](spec, [("ids", "1"), ("ids", "oops"), ("lead", lead), ("lead", lead)]))
+  assert issues.len() == 2
+  assert issues[0].path == "/ids/1" && issues[0].code == "type"
+  assert issues[1].path == "/lead" && issues[1].code == "duplicate"
+}
+
+@test fn record_metadata_exposes_rules_and_presence() {
+  let kensa.Schema.Record(fields, relations) = booking() else {
+    assert false
+    return ()
+  }
+  assert fields[0].name == "name" && !fields[0].nullable
+  assert match fields[0].presence { kensa.Presence.Required => true, _ => false }
+  assert match fields[1].schema {
+    kensa.Schema.Integer(rules) => match rules[0] { kensa.IntRule.Minimum(n) => n == 1, _ => false },
+    _ => false,
+  }
+  assert match fields[4].presence { kensa.Presence.DefaultValue(serde.Bool(false)) => true, _ => false }
+  assert match relations[0] { kensa.Relation.After(a, b) => a == "end" && b == "start" }
+}
+
+@test fn equal_times_and_invalid_boolean() {
+  let issues = errors(kensa.from_form[Booking](booking(), [("name", "A"), ("count", "1"), ("start", "9"), ("end", "9"), ("notify", "maybe")]))
+  assert issues.len() == 2
+  assert issues[0].path == "/notify" && issues[0].code == "type"
+  assert issues[1].path == "/end" && issues[1].code == "after"
+}
+
+@test fn invalid_schema_is_reported() {
+  let x = kensa.field("x", kensa.Schema.Text([]))
+  let spec = kensa.Schema.Record([x, x], [kensa.Relation.After("x", "missing")])
+  let issues = errors(kensa.validate(spec, serde.Object([("x", serde.Text("ok"))])))
+  assert issues.len() == 2
+  assert issues[0].code == "schema" && issues[0].path == "/x"
+  assert issues[1].code == "schema" && issues[1].path == ""
+}

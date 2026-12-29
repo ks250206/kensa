@@ -1,0 +1,52 @@
+import kensa
+
+pub struct Booking {
+  pub name: String,
+  pub count: Int,
+  pub start: Int,
+  pub end: Int,
+}
+
+fn booking_schema() -> kensa.Schema {
+  kensa.Schema.Record([
+    kensa.field("name", kensa.Schema.Text([kensa.TextRule.MinLength(1)])),
+    kensa.field("count", kensa.Schema.Integer([kensa.IntRule.Minimum(1)])),
+    kensa.field("start", kensa.Schema.Integer([])),
+    kensa.field("end", kensa.Schema.Integer([])),
+  ], [kensa.Relation.After("end", "start")])
+}
+
+// The application knows the field labels and chooses the language.
+fn message(problem: kensa.Issue, ja: Bool) -> String {
+  match (problem.path, problem.code) {
+    ("/name", "min_length") => if ja { "氏名を入力してください。" } else { "Enter your name." },
+    ("/count", "minimum") => if ja {
+      "人数は" + problem.args[0] + "人以上にしてください。"
+    } else {
+      "Enter at least " + problem.args[0] + " guest."
+    },
+    ("/end", "after") => if ja { "終了は開始より後にしてください。" } else { "End must be after start." },
+    _ => if ja { "入力を確認してください。" } else { "Check this field." },
+  }
+}
+
+fn main() effects { Console } {
+  let spec = booking_schema()
+  let raw = "{\"name\":\"葵\",\"count\":2,\"start\":9,\"end\":10}"
+  let pairs = [("name", "葵"), ("count", "2"), ("start", "9"), ("end", "10")]
+  let api = kensa.from_json[Booking](spec, raw).unwrap()
+  let form = kensa.from_form[Booking](spec, pairs).unwrap()
+  assert Json.encode(api).unwrap() == Json.encode(form).unwrap()
+  println(api.name + " " + api.count.to_string() + "名")
+  let bad = [("name", ""), ("count", "-1"), ("start", "10"), ("end", "9")]
+  match kensa.from_form[Booking](spec, bad) {
+    Ok(_) => {
+      assert false
+    },
+    Err(issues) => {
+      for problem in issues {
+        println(problem.path + " " + message(problem, true) + " " + message(problem, false))
+      }
+    },
+  }
+}
