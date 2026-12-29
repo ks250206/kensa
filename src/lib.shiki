@@ -1,0 +1,286 @@
+import std.serde
+
+/// String constraints in declaration order. Length counts Unicode scalar values.
+pub enum TextRule {
+  MinLength(Int),
+  MaxLength(Int),
+  OneOf(Array[String]),
+}
+
+/// Inclusive integer bounds.
+pub enum IntRule {
+  Minimum(Int),
+  Maximum(Int),
+}
+
+/// After(later, earlier) requires later > earlier for two present, valid integer siblings.
+pub enum Relation {
+  After(String, String),
+}
+
+/// Public validation metadata. Items describes each element, Record its fields and sibling checks.
+pub enum Schema {
+  Text(Array[TextRule]),
+  Integer(Array[IntRule]),
+  Flag,
+  Items(Schema),
+  Record(Array[Field], Array[Relation]),
+}
+
+/// Missing-field behavior. Explicit null is governed separately by Field.nullable.
+pub enum Presence {
+  Required,
+  Optional,
+  DefaultValue(serde.Value),
+}
+
+/// Metadata for a named record member, including its missing and null policies.
+pub struct Field {
+  pub name: String,
+  pub schema: Schema,
+  pub presence: Presence,
+  pub nullable: Bool,
+}
+
+/// Make a required, non-nullable record member.
+pub fn field(name: String, schema: Schema) -> Field {
+  Field { name, schema, presence: Required, nullable: false }
+}
+
+impl Field {
+  /// Allow omission without inserting a value.
+  pub fn optional(self: Self) -> Field { Field { presence: Optional, ..self } }
+  /// Validate and insert this value when the field is absent.
+  pub fn with_default(self: Self, value: serde.Value) -> Field { Field { presence: DefaultValue(value), ..self } }
+  /// Accept explicit null without changing the missing-field policy.
+  pub fn allow_null(self: Self) -> Field { Field { nullable: true, ..self } }
+}
+
+/// A JSON Pointer (empty at the root), a stable code, and message arguments.
+pub struct Issue {
+  pub path: String,
+  pub code: String,
+  pub args: Array[String],
+}
+
+fn issue(path: String, code: String, args: Array[String]) -> Issue {
+  Issue { path, code, args }
+}
+
+// RFC 6901 pointers also identify fields whose names contain '/' or '~'.
+fn child(path: String, key: String) -> String {
+  path + "/" + key.replace("~", "~0").replace("/", "~1")
+}
+
+fn wrong_type(path: String, expected: String) -> Array[Issue] {
+  [issue(path, "type", [expected])]
+}
+
+// Only form fields are coerced. Unrecognized input stays text so the usual
+// type check reports the error at the right path, including array indices.
+fn form_scalar(spec: Schema, raw: String) -> serde.Value {
+  match spec {
+    Text(_) => serde.Text(raw),
+    Integer(_) => match raw.to_int() {
+      Some(n) => serde.Int(n),
+      None => serde.Text(raw),
+    },
+    Flag => match raw {
+      "true" | "1" | "on" => serde.Bool(true),
+      "false" | "0" | "off" => serde.Bool(false),
+      _ => serde.Text(raw),
+    },
+    Record(_, _) | Items(_) => serde.parse_json(raw).unwrap_or(serde.Text(raw)),
+  }
+}
+
+fn form_object(fields: Array[Field], pairs: Array[(String, String)]) -> serde.Value {
+  let mut specs: Map[String, Schema] = Map.new()
+  for f in fields { specs = specs.insert(f.name, f.schema) }
+  let mut entries: Array[(String, serde.Value)] = []
+  let mut lists: Map[String, Array[serde.Value]] = Map.new()
+  for (name, raw) in pairs {
+    match specs.get(name) {
+      Some(Items(item)) => {
+        let items = lists.get(name).unwrap_or([])
+        lists = lists.insert(name, items.push(form_scalar(item, raw)))
+      },
+      Some(spec) => { entries = entries.push((name, form_scalar(spec, raw))) },
+      None => { entries = entries.push((name, serde.Text(raw))) },
+    }
+  }
+  for key in lists.keys().collect() {
+    entries = entries.push((key, serde.List(lists.get(key).unwrap_or([]))))
+  }
+  serde.Object(entries)
+}
+
+fn check_text(value: String, rules: Array[TextRule], path: String) -> Array[Issue] {
+  let mut errors: Array[Issue] = []
+  for rule in rules {
+    match rule {
+      MinLength(n) => {
+        if value.len() < n { errors = errors.push(issue(path, "min_length", [n.to_string()])) }
+      },
+      MaxLength(n) => {
+        if value.len() > n { errors = errors.push(issue(path, "max_length", [n.to_string()])) }
+      },
+      OneOf(options) => {
+        if !options.contains(value) { errors = errors.push(issue(path, "one_of", options)) }
+      },
+    }
+  }
+  errors
+}
+
+fn check_int(value: Int, rules: Array[IntRule], path: String) -> Array[Issue] {
+  let mut errors: Array[Issue] = []
+  for rule in rules {
+    match rule {
+      Minimum(n) => {
+        if value < n { errors = errors.push(issue(path, "minimum", [n.to_string()])) }
+      },
+      Maximum(n) => {
+        if value > n { errors = errors.push(issue(path, "maximum", [n.to_string()])) }
+      },
+    }
+  }
+  errors
+}
+
+fn check_record(
+  fields: Array[Field],
+  relations: Array[Relation],
+  entries: Array[(String, serde.Value)],
+  path: String,
+) -> (serde.Value, Array[Issue]) {
+  let mut values: Map[String, serde.Value] = Map.new()
+  let mut repeated: Map[String, Bool] = Map.new()
+  for (name, value) in entries {
+    if values.get(name).is_some() { repeated = repeated.insert(name, true) }
+    values = values.insert(name, value)
+  }
+  let mut output: Array[(String, serde.Value)] = []
+  let mut errors: Array[Issue] = []
+  // Absent means undeclared, false means declared with a non-integer type.
+  let mut integer_fields: Map[String, Bool] = Map.new()
+  let mut numbers: Map[String, Int] = Map.new()
+  for f in fields {
+    let p = child(path, f.name)
+    if integer_fields.get(f.name).is_some() {
+      errors = errors.push(issue(p, "schema", [f.name]))
+      continue
+    }
+    integer_fields = integer_fields.insert(f.name, match f.schema { Integer(_) => true, _ => false })
+    if repeated.get(f.name).is_some() {
+      errors = errors.push(issue(p, "duplicate", []))
+      continue
+    }
+    let mut input = values.get(f.name)
+    if input.is_none() {
+      match f.presence {
+        Required => { errors = errors.push(issue(p, "required", [])) },
+        Optional => (),
+        DefaultValue(v) => { input = Some(v) },
+      }
+    }
+    if let Some(raw) = input {
+      if raw.is_null() && f.nullable {
+        output = output.push((f.name, raw))
+      } else {
+        let (value, problems) = walk(f.schema, raw, p)
+        if problems.is_empty() {
+          output = output.push((f.name, value))
+          if let Some(n) = value.as_int() { numbers = numbers.insert(f.name, n) }
+        }
+        errors = errors.concat(problems)
+      }
+    }
+  }
+  for name in values.keys().collect().sorted() {
+    if integer_fields.get(name).is_none() {
+      errors = errors.push(issue(child(path, name), "unknown", []))
+    }
+  }
+  // A bad field must not suppress checks on unrelated, valid siblings.
+  for relation in relations {
+    match relation {
+      After(later, earlier) => {
+        if !integer_fields.get(later).unwrap_or(false) || !integer_fields.get(earlier).unwrap_or(false) {
+          errors = errors.push(issue(path, "schema", [later, earlier]))
+        } else if let Some(end) = numbers.get(later) {
+          if let Some(start) = numbers.get(earlier) {
+            if end <= start {
+              errors = errors.push(issue(child(path, later), "after", [child(path, earlier)]))
+            }
+          }
+        }
+      },
+    }
+  }
+  (serde.Object(output), errors)
+}
+
+fn walk(spec: Schema, raw: serde.Value, path: String) -> (serde.Value, Array[Issue]) {
+  if raw.is_null() {
+    return (raw, [issue(path, "null", [])])
+  }
+  match spec {
+    Text(rules) => match raw.as_string() {
+      Some(s) => (raw, check_text(s, rules, path)),
+      None => (raw, wrong_type(path, "string")),
+    },
+    Integer(rules) => match raw.as_int() {
+      Some(n) => (raw, check_int(n, rules, path)),
+      None => (raw, wrong_type(path, "integer")),
+    },
+    Flag => (raw, if raw.as_bool().is_some() { [] } else { wrong_type(path, "boolean") }),
+    Items(item) => {
+      let Some(items) = raw.as_array() else {
+        return (raw, wrong_type(path, "array"))
+      }
+      let mut output: Array[serde.Value] = []
+      let mut errors: Array[Issue] = []
+      for i in 0..<items.len() {
+        let (value, problems) = walk(item, items[i], child(path, i.to_string()))
+        output = output.push(value)
+        errors = errors.concat(problems)
+      }
+      (serde.List(output), errors)
+    },
+    Record(fields, relations) => match raw.as_object() {
+      Some(entries) => check_record(fields, relations, entries, path),
+      None => (raw, wrong_type(path, "object")),
+    },
+  }
+}
+
+/// Validate a parsed value and apply defaults, retaining missing vs. explicit null.
+pub fn validate(spec: Schema, raw: serde.Value) -> Result[serde.Value, Array[Issue]] {
+  let (value, errors) = walk(spec, raw, "")
+  if errors.is_empty() { Ok(value) } else { Err(errors) }
+}
+
+fn typed[T: Codec](spec: Schema, raw: serde.Value) -> Result[T, Array[Issue]] {
+  let value = validate(spec, raw)?
+  match Json.decode[T](serde.stringify_json(value)) {
+    Ok(v) => Ok(v),
+    Err(_) => Err([issue("", "decode", [])]),
+  }
+}
+
+/// Validate strict JSON and decode the normalized value to the requested type.
+pub fn from_json[T: Codec](spec: Schema, source: String) -> Result[T, Array[Issue]] {
+  match serde.parse_json(source) {
+    Ok(raw) => typed[T](spec, raw),
+    Err(_) => Err([issue("", "json", [])]),
+  }
+}
+
+/// Decode form pairs with repeated keys for arrays. Requires a record schema.
+pub fn from_form[T: Codec](spec: Schema, pairs: Array[(String, String)]) -> Result[T, Array[Issue]] {
+  match spec {
+    Record(fields, _) => typed[T](spec, form_object(fields, pairs)),
+    _ => Err([issue("", "schema", ["object"])]),
+  }
+}
