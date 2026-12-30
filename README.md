@@ -4,7 +4,7 @@
 
 ## 試す
 
-Shiki CLI [v0.14.0](https://github.com/ks250206/shiki-lang/releases/tag/v0.14.0)（Edition 2026、Linux x86_64）で確認しています。このリポジトリのルートで実行してください。
+Shiki CLI [v0.14.1](https://github.com/ks250206/shiki-lang/releases/tag/v0.14.1)（Edition 2026、Linux x86_64）で確認しています。このリポジトリのルートで実行してください。
 
 ```sh
 shiki run examples/booking
@@ -96,3 +96,7 @@ fn main() effects { Console } {
 | Violation | 必須項目の欠落、型・範囲・項目間の制約違反 |
 
 フォームは解析済みのキーと値を受け取ります。本文自体の解析と HTTP ステータスの選択はアプリ側が担当します。[JSON とフォームの例](tests/validation.shiki) では、分類後も `/name`、`/count`、`/end` の順に `path`、`code`、`args` を参照します。
+
+## ライセンス
+
+[MIT](LICENSE)。変更点は [CHANGELOG.md](CHANGELOG.md) に記録します。
