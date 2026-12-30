@@ -84,3 +84,15 @@ fn main() effects { Console } {
 ## 開発
 
 `scripts/check.sh` でライブラリとサンプルの書式・型・lint、テスト、サンプル出力と期待値の比較を実行します。
+
+## 失敗の種類を判定する
+
+`from_json` と `from_form` が返す各 `Issue` には `kind()` があります。全体は `kensa.classify(issues)` で判定できます。空なら `None`、複数の種類が混在する場合は次の表の上から優先します。
+
+| IssueKind | 例 |
+| --- | --- |
+| Misconfigured | スキーマの定義不備、検証後の出力型への変換失敗 |
+| Malformed | JSON の構文不正、配列以外の項目の重複 |
+| Violation | 必須項目の欠落、型・範囲・項目間の制約違反 |
+
+フォームは解析済みのキーと値を受け取ります。本文自体の解析と HTTP ステータスの選択はアプリ側が担当します。[JSON とフォームの例](tests/validation.shiki) では、分類後も `/name`、`/count`、`/end` の順に `path`、`code`、`args` を参照します。

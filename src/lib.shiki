@@ -284,3 +284,29 @@ pub fn from_form[T: Codec](spec: Schema, pairs: Array[(String, String)]) -> Resu
     _ => Err([issue("", "schema", ["object"])]),
   }
 }
+
+/// The source of a validation failure, independent of transport or UI policy.
+pub enum IssueKind { Malformed, Violation, Misconfigured }
+
+impl Issue {
+  pub fn kind(self: Self) -> IssueKind {
+    match self.code {
+      "json" | "duplicate" => Malformed,
+      "schema" | "decode" => Misconfigured,
+      _ => Violation,
+    }
+  }
+}
+
+/// Classify a failed conversion without reordering or filtering its issues.
+pub fn classify(issues: Array[Issue]) -> Option[IssueKind] {
+  let mut result: Option[IssueKind] = None
+  for problem in issues {
+    match problem.kind() {
+      Misconfigured => return Some(Misconfigured),
+      Malformed => { result = Some(Malformed) },
+      Violation => { if result.is_none() { result = Some(Violation) } },
+    }
+  }
+  result
+}
