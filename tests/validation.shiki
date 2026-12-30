@@ -33,6 +33,7 @@ fn errors[T](result: Result[T, Array[kensa.Issue]]) -> Array[kensa.Issue] {
   let a = errors(kensa.from_json[Booking](booking(), "{\"end\":9,\"count\":-1,\"name\":\"\",\"start\":10}"))
   let b = errors(kensa.from_form[Booking](booking(), [("start", "10"), ("end", "9"), ("name", ""), ("count", "-1")]))
   for issues in [a, b] {
+    assert match kensa.classify(issues) { Some(kensa.IssueKind.Violation) => true, _ => false }
     assert issues.len() == 3
     assert issues[0].path == "/name" && issues[0].code == "min_length"
     assert issues[1].path == "/count" && issues[1].code == "minimum"
@@ -136,4 +137,21 @@ struct Group { ids: Array[Int], lead: Booking }
   assert issues.len() == 2
   assert issues[0].code == "schema" && issues[0].path == "/x"
   assert issues[1].code == "schema" && issues[1].path == ""
+}
+
+@test fn failure_sources_and_precedence() {
+  assert kensa.classify([]).is_none()
+  let malformed = errors(kensa.from_json[Booking](booking(), "{"))
+  let invalid = errors(kensa.from_form[Booking](booking(), [("count", "wrong")]))
+  let repeated = errors(kensa.from_form[Booking](booking(), [("name", "a"), ("name", "b")]))
+  let schema = errors(kensa.from_form[Booking](kensa.Schema.Flag, []))
+  let output = errors(kensa.from_json[Booking](kensa.Schema.Flag, "true"))
+  assert match malformed[0].kind() { kensa.IssueKind.Malformed => true, _ => false }
+  assert match kensa.classify(invalid) { Some(kensa.IssueKind.Violation) => true, _ => false }
+  for problems in [repeated, invalid.concat(malformed), malformed.concat(invalid)] {
+    assert match kensa.classify(problems) { Some(kensa.IssueKind.Malformed) => true, _ => false }
+  }
+  for problems in [schema, output, repeated.concat(output), schema.concat(invalid)] {
+    assert match kensa.classify(problems) { Some(kensa.IssueKind.Misconfigured) => true, _ => false }
+  }
 }
