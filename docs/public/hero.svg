@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 360" role="img" aria-labelledby="hero-title hero-desc">
+  <title id="hero-title">Kensa の入力検証フロー</title>
+  <desc id="hero-desc">JSON とフォーム入力を共通の Kensa スキーマで検証し、成功時は型付きの値を、失敗時は入力欄ごとのエラーを返す流れ</desc>
+  <defs>
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fffdf8"/>
+      <stop offset="100%" stop-color="#f9efe0"/>
+    </linearGradient>
+    <linearGradient id="kensa-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#9a5508"/>
+      <stop offset="100%" stop-color="#c47114"/>
+    </linearGradient>
+    <filter id="card-shadow" x="-6%" y="-6%" width="112%" height="118%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#4a2a06" flood-opacity="0.09"/>
+    </filter>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#b86b11"/>
+    </marker>
+    <marker id="arrow-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#1e7a4f"/>
+    </marker>
+    <marker id="arrow-err" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#b83b24"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="1" y="1" width="558" height="358" rx="18" fill="url(#bg-grad)" stroke="#e6d5bc" stroke-width="1.5"/>
+
+  <!-- Subtle header bar -->
+  <text x="26" y="34" font-family="Inter, 'Hiragino Sans', 'Noto Sans JP', sans-serif" font-size="12" font-weight="700" fill="#8b5a20" letter-spacing="0.06em">VALIDATION PIPELINE</text>
+  <line x1="26" y1="45" x2="534" y2="45" stroke="#eadcc7" stroke-width="1"/>
+
+  <!-- Left column: Inputs -->
+  <g filter="url(#card-shadow)">
+    <rect x="26" y="68" width="152" height="92" rx="11" fill="#ffffff" stroke="#e4d4bd" stroke-width="1.2"/>
+    <rect x="38" y="80" width="44" height="19" rx="9.5" fill="#f7e7cc"/>
+    <text x="60" y="93" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" fill="#8a4b06">JSON</text>
+    <text x="38" y="116" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#3a2c1c">{"name": "葵",</text>
+    <text x="38" y="132" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#3a2c1c"> "count": 2,</text>
+    <text x="38" y="148" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#3a2c1c"> "start": 9, "end": 10}</text>
+  </g>
+
+  <g filter="url(#card-shadow)">
+    <rect x="26" y="184" width="152" height="92" rx="11" fill="#ffffff" stroke="#e4d4bd" stroke-width="1.2"/>
+    <rect x="38" y="196" width="48" height="19" rx="9.5" fill="#f7e7cc"/>
+    <text x="62" y="209" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" fill="#8a4b06">FORM</text>
+    <text x="38" y="232" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#3a2c1c">("name", "葵")</text>
+    <text x="38" y="248" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#3a2c1c">("count", "2")</text>
+    <text x="38" y="264" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#3a2c1c">("start","9"),("end","10")</text>
+  </g>
+
+  <!-- Arrows from inputs to Kensa -->
+  <path d="M 178 114 C 198 114, 194 152, 212 152" fill="none" stroke="#b86b11" stroke-width="1.8" marker-end="url(#arrow-amber)"/>
+  <path d="M 178 230 C 198 230, 194 192, 212 192" fill="none" stroke="#b86b11" stroke-width="1.8" marker-end="url(#arrow-amber)"/>
+
+  <!-- Center card: Kensa Rules -->
+  <g filter="url(#card-shadow)">
+    <rect x="216" y="88" width="136" height="168" rx="13" fill="url(#kensa-grad)"/>
+    <rect x="223" y="95" width="122" height="154" rx="9" fill="none" stroke="#f0b865" stroke-width="1" stroke-opacity="0.5"/>
+    <text x="284" y="121" text-anchor="middle" font-family="Inter, 'Hiragino Sans', 'Noto Sans JP', sans-serif" font-size="15" font-weight="700" fill="#ffffff">Kensa 規則</text>
+    <text x="284" y="139" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#fce3bd">Schema.Record</text>
+    <line x1="234" y1="150" x2="334" y2="150" stroke="#f0b865" stroke-opacity="0.45" stroke-width="1"/>
+    <text x="234" y="170" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" fill="#fff7ea">• MinLength(1)</text>
+    <text x="234" y="188" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" fill="#fff7ea">• Minimum(1)</text>
+    <text x="234" y="206" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" fill="#fff7ea">• After(end,start)</text>
+    <rect x="234" y="220" width="100" height="20" rx="5" fill="#6f3a03" fill-opacity="0.55"/>
+    <text x="284" y="233.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#fbd79f">from_json / from_form</text>
+  </g>
+
+  <!-- Arrows from Kensa to outputs -->
+  <path d="M 352 146 C 370 146, 368 116, 386 116" fill="none" stroke="#1e7a4f" stroke-width="1.8" marker-end="url(#arrow-ok)"/>
+  <path d="M 352 198 C 370 198, 368 232, 386 232" fill="none" stroke="#b83b24" stroke-width="1.8" marker-end="url(#arrow-err)"/>
+
+  <!-- Right column: Ok(Typed Value) -->
+  <g filter="url(#card-shadow)">
+    <rect x="390" y="64" width="144" height="104" rx="11" fill="#ffffff" stroke="#b7dec9" stroke-width="1.4"/>
+    <rect x="402" y="76" width="84" height="19" rx="9.5" fill="#e5f5ec"/>
+    <text x="444" y="89" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#186642">Ok(Booking)</text>
+    <text x="402" y="112" font-family="Inter, 'Hiragino Sans', 'Noto Sans JP', sans-serif" font-size="11" font-weight="700" fill="#1c3b2c">型付きの値</text>
+    <text x="402" y="130" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#2d4c3c">name: "葵"</text>
+    <text x="402" y="145" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#2d4c3c">count: 2</text>
+    <text x="402" y="160" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#2d4c3c">start: 9, end: 10</text>
+  </g>
+
+  <!-- Right column: Err(Per-Field Issues) -->
+  <g filter="url(#card-shadow)">
+    <rect x="390" y="182" width="144" height="114" rx="11" fill="#ffffff" stroke="#ebc4bc" stroke-width="1.4"/>
+    <rect x="402" y="194" width="118" height="19" rx="9.5" fill="#fcebe8"/>
+    <text x="461" y="207" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#a1301b">Err(Array[Issue])</text>
+    <text x="402" y="230" font-family="Inter, 'Hiragino Sans', 'Noto Sans JP', sans-serif" font-size="11" font-weight="700" fill="#4f1c14">欄ごとのエラー</text>
+    <text x="402" y="248" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#7c2818">/name  min_length</text>
+    <text x="402" y="264" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#7c2818">/count minimum ["1"]</text>
+    <text x="402" y="280" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#7c2818">/end   after ["/start"]</text>
+  </g>
+
+  <!-- Bottom caption -->
+  <text x="280" y="330" text-anchor="middle" font-family="Inter, 'Hiragino Sans', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#7c5b36">同じ Schema を 1 度書くだけで、API とフォームの検証・既定値・エラー分類を統一</text>
+</svg>
