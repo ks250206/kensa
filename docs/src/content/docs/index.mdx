@@ -1,0 +1,78 @@
+---
+title: Kensa 公式ガイド
+description: JSON とフォームを同じ規則で検証する Shiki 用入力検証ライブラリ Kensa（検査）の公式ガイド。
+template: splash
+hero:
+  title: 'Kensa <span>検査</span>'
+  tagline: JSON とフォームに同じ入力規則を適用する Shiki 用バリデーションライブラリです。成功時は指定した型の値を、失敗時は入力欄ごとのエラーをまとめて返します。外部依存はありません。
+  image:
+    html: '<img src="./hero.svg" alt="Kensa の入力検証フロー" />'
+  actions:
+    - text: はじめる
+      link: ./guide/start/
+      icon: right-arrow
+    - text: API リファレンス
+      link: ./reference/api/
+      variant: secondary
+---
+
+## ひとつのスキーマで JSON とフォームを検証する
+
+`kensa.Schema` を一度定義すれば、API の JSON 本文も、HTML フォームの名前と値のペアも同じ規則で検証し、同じ型として受け取れます。
+
+```shiki
+import kensa
+
+pub struct Guest {
+  pub name: String,
+  pub count: Int,
+}
+
+fn guest_schema() -> kensa.Schema {
+  kensa.Schema.Record([
+    kensa.field("name", kensa.Schema.Text([kensa.TextRule.MinLength(1)])),
+    kensa.field("count", kensa.Schema.Integer([kensa.IntRule.Minimum(1)])),
+  ], [])
+}
+
+fn main() effects { Console } {
+  let spec = guest_schema()
+  let json = kensa.from_json[Guest](spec, "{\"name\":\"葵\",\"count\":2}")
+  let form = kensa.from_form[Guest](spec, [("name", "葵"), ("count", "2")])
+  println(json.unwrap().name)
+  println(form.unwrap().count)
+}
+```
+
+失敗時は最初の 1 件で止まらず、宣言順・配列の添字順に入力欄ごとの `Issue`（JSON Pointer・エラーコード・引数）をすべて集めて返します。
+
+## 目的から探す
+
+<div class="topics">
+  <a href="./guide/start/">
+    <strong>導入とはじめの一歩</strong>
+    <small>shiki.toml への追加、最初のスキーマ定義、予約サンプルの実行</small>
+  </a>
+  <a href="./guide/rules/">
+    <strong>検証ルールとスキーマ設計</strong>
+    <small>文字列・整数・真偽値・配列・ネスト、任意項目・既定値・null 許容、項目間の比較</small>
+  </a>
+  <a href="./guide/forms-and-json/">
+    <strong>JSON とフォームの共通検証</strong>
+    <small>厳密な JSON 検証、フォーム文字列の型変換、配列や入れ子入力、カスタム検証の組み立て</small>
+  </a>
+  <a href="./guide/errors/">
+    <strong>エラー表現と分類</strong>
+    <small>JSON Pointer、エラーコード一覧、IssueKind による原因分類、UI / API での返し方</small>
+  </a>
+</div>
+
+すべての公開型・関数・メソッドのシグネチャは [API リファレンス](./reference/api/) にまとめています。
+
+## 関連するガイド
+
+- [Shiki のガイド](https://ks250206.github.io/shiki-lang/)：Shiki 言語の文法、型、標準ライブラリ（`std.serde`・`Json.decode` など）
+- [Keiyaku](https://ks250206.github.io/keiyaku/)：公開された `Schema` などのメタデータと連携する API 契約・コード生成
+- [Michi](https://ks250206.github.io/michi/)：HTTP ルーティングとサーバー処理（受信した JSON やフォームを Kensa で検証）
+- [Miyabi](https://ks250206.github.io/miyabi/)：Shiki で Web 画面を組み立てるリアクティブ UI ライブラリ
+- [Iroha](https://ks250206.github.io/iroha/)：Miyabi 上でフォームやエラーメッセージを表示する UI 部品集
