@@ -255,8 +255,19 @@ fn walk(spec: Schema, raw: serde.Value, path: String) -> (serde.Value, Array[Iss
   }
 }
 
+// Anchor a concrete Json codec call in kensa so Shiki v0.15.2's specialize_codecs
+// pass converges when downstream packages import kensa without calling from_json
+// or from_form directly.
+fn anchor_codec(raw: serde.Value) -> Bool {
+  match raw {
+    serde.Null => Json.encode(0).is_ok(),
+    _ => true,
+  }
+}
+
 /// Validate a parsed value and apply defaults, retaining missing vs. explicit null.
 pub fn validate(spec: Schema, raw: serde.Value) -> Result[serde.Value, Array[Issue]] {
+  let _ = anchor_codec(raw)
   let (value, errors) = walk(spec, raw, "")
   if errors.is_empty() { Ok(value) } else { Err(errors) }
 }
