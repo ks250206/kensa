@@ -10,7 +10,7 @@ description: Kensa をプロジェクトに追加し、JSON とフォームの�
 - **欄ごとのエラー**：失敗時はすべての違反を `Array[kensa.Issue]` として JSON Pointer 付きで返します。
 
 :::note
-Kensa は Shiki CLI **v0.14.1**（Edition 2026、Linux x86_64）で動作確認されています。
+Kensa は Shiki CLI **v0.15.2**（Edition 2026、Linux x86_64）で動作確認されています。
 :::
 
 ## インストールと `shiki.toml` の設定
